@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireAuth } from '../../middleware/require-auth.js';
+import { requireCsrfHeader } from '../../middleware/require-csrf-header.js';
 import { hashPassword, verifyPassword } from './password.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -68,6 +69,16 @@ const tooManyAttempts = {
 
 export function createAuthRouter() {
   const router = Router();
+
+  // Protection CSRF : toutes les requêtes qui modifient l'état (POST) doivent venir de l'interface
+  // MoneyTrack. Elle s'ajoute au cookie SameSite=Strict (voir require-csrf-header.ts).
+  router.use((req, res, next) => {
+    if (req.method === 'POST') {
+      requireCsrfHeader(req, res, next);
+      return;
+    }
+    next();
+  });
 
   // Limites strictes sur la connexion (risque R-03) : seuls les échecs sont comptés.
   const loginLimiterByIp = rateLimit({

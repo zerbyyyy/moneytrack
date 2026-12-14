@@ -18,6 +18,20 @@ describe('apiFetch', () => {
     expect(headers.get('Authorization')).toBe('Bearer jeton-acces');
   });
 
+  it('ajoute l’en-tête anti-CSRF attendu par l’API', async () => {
+    const fetchMock = mockApi({
+      'POST /api/auth/logout': () => jsonResponse(null, 204),
+      'POST /api/auth/refresh': () => jsonResponse(lucasSession),
+    });
+
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+    await refreshSession();
+
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(new Headers(init!.headers).get('X-Requested-With')).toBe('MoneyTrack');
+    }
+  });
+
   it('renouvelle la session et rejoue la requête quand le jeton d’accès a expiré', async () => {
     setAccessToken('jeton-expire');
     let calls = 0;

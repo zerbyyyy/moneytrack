@@ -33,6 +33,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * En-tête anti-CSRF attendu par l'API sur toutes les requêtes POST : un site malveillant
+ * ne peut pas l'ajouter à une requête envoyée vers MoneyTrack.
+ */
+const CSRF_HEADERS = { 'X-Requested-With': 'MoneyTrack' } as const;
+
 let accessToken: string | null = null;
 
 export function setAccessToken(token: string | null): void {
@@ -55,6 +61,7 @@ export function refreshSession(): Promise<AuthSession | null> {
     try {
       const response = await fetch('/api/auth/refresh', {
         method: 'POST',
+        headers: CSRF_HEADERS,
         credentials: 'same-origin',
       });
       if (!response.ok) {
@@ -93,6 +100,9 @@ async function toApiError(response: Response): Promise<ApiError> {
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const send = () => {
     const headers = new Headers(init.headers);
+    for (const [name, value] of Object.entries(CSRF_HEADERS)) {
+      headers.set(name, value);
+    }
     if (init.body !== undefined && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }

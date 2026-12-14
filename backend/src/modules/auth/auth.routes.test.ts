@@ -26,6 +26,9 @@ vi.mock('../../lib/prisma.js', () => ({
 const { createApp } = await import('../../app.js');
 
 const SECRET = process.env.JWT_ACCESS_SECRET as string;
+
+/** Requête POST telle que l'envoie l'interface MoneyTrack (avec l'en-tête anti-CSRF). */
+const post = (path: string) => request(app).post(path).set('X-Requested-With', 'MoneyTrack');
 const PASSWORD = 'un-mot-de-passe-solide';
 
 let app: ReturnType<typeof createApp>;
@@ -57,7 +60,7 @@ describe('POST /api/auth/register', () => {
   });
 
   it('crée le compte et renvoie l’utilisateur sans aucune donnée de mot de passe', async () => {
-    const res = await request(app).post('/api/auth/register').send(validInput);
+    const res = await post('/api/auth/register').send(validInput);
 
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({ id: 'user-1', email: 'lucas.martin@example.com' });
@@ -65,7 +68,7 @@ describe('POST /api/auth/register', () => {
   });
 
   it('enregistre un hachage Argon2id et jamais le mot de passe en clair', async () => {
-    await request(app).post('/api/auth/register').send(validInput);
+    await post('/api/auth/register').send(validInput);
 
     const { data } = db.createUser.mock.calls[0]![0];
     expect(data.passwordHash.startsWith('$argon2id$')).toBe(true);
@@ -73,15 +76,13 @@ describe('POST /api/auth/register', () => {
   });
 
   it('normalise l’adresse e-mail (minuscules, espaces retirés)', async () => {
-    await request(app).post('/api/auth/register').send(validInput);
+    await post('/api/auth/register').send(validInput);
 
     expect(db.createUser.mock.calls[0]![0].data.email).toBe('lucas.martin@example.com');
   });
 
   it('refuse un mot de passe trop court avec une erreur 400', async () => {
-    const res = await request(app)
-      .post('/api/auth/register')
-      .send({ ...validInput, password: 'court' });
+    const res = await post('/api/auth/register').send({ ...validInput, password: 'court' });
 
     expect(res.status).toBe(400);
     expect(res.body.details[0].path).toBe('password');
@@ -93,7 +94,7 @@ describe('POST /api/auth/register', () => {
       Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
     );
 
-    const res = await request(app).post('/api/auth/register').send(validInput);
+    const res = await post('/api/auth/register').send(validInput);
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: 'Un compte existe déjà avec cette adresse e-mail' });
@@ -122,7 +123,7 @@ describe('POST /api/auth/login', () => {
   });
 
   const login = (email: string, password: string) =>
-    request(app).post('/api/auth/login').send({ email, password });
+    post('/api/auth/login').send({ email, password });
 
   it('renvoie un jeton d’accès valide de 15 minutes et l’utilisateur', async () => {
     const res = await login('Lucas.Martin@example.com', PASSWORD);
@@ -204,7 +205,7 @@ describe('POST /api/auth/refresh', () => {
   });
 
   const refresh = (cookie?: string) => {
-    const req = request(app).post('/api/auth/refresh');
+    const req = post('/api/auth/refresh');
     return cookie ? req.set('Cookie', cookie) : req;
   };
 
@@ -286,9 +287,7 @@ describe('POST /api/auth/logout', () => {
   it('révoque le jeton de rafraîchissement en base et efface le cookie', async () => {
     db.updateRefreshTokens.mockResolvedValue({ count: 1 });
 
-    const res = await request(app)
-      .post('/api/auth/logout')
-      .set('Cookie', 'refresh_token=jeton-de-la-session');
+    const res = await post('/api/auth/logout').set('Cookie', 'refresh_token=jeton-de-la-session');
 
     expect(res.status).toBe(204);
     expect(db.updateRefreshTokens.mock.calls[0]![0].where).toEqual({
@@ -299,7 +298,7 @@ describe('POST /api/auth/logout', () => {
   });
 
   it('répond 204 même sans session, sans toucher à la base', async () => {
-    const res = await request(app).post('/api/auth/logout');
+    const res = await post('/api/auth/logout');
 
     expect(res.status).toBe(204);
     expect(db.updateRefreshTokens).not.toHaveBeenCalled();
@@ -338,6 +337,31 @@ describe('GET /api/auth/me', () => {
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${accessToken('compte-supprime')}`);
 
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('Protection CSRF des routes d’authentification', () => {
+  it.each(['/api/auth/register', '/api/auth/login', '/api/auth/refresh', '/api/auth/logout'])(
+    'refuse %s sans l’en-tête envoyé par l’interface',
+    async (path) => {
+      const res = await request(app)
+        .post(path)
+        .set('Cookie', 'refresh_token=jeton-de-la-session')
+        .type('form')
+        .send('email=victime@example.com');
+
+      expect(res.status).toBe(403);
+      expect(db.createUser).not.toHaveBeenCalled();
+      expect(db.findRefreshToken).not.toHaveBeenCalled();
+      expect(db.updateRefreshTokens).not.toHaveBeenCalled();
+    },
+  );
+
+  it('ne demande pas l’en-tête pour une simple lecture (GET)', async () => {
+    const res = await request(app).get('/api/auth/me');
+
+    // 401 (pas de jeton d'accès) et non 403 : la protection CSRF ne concerne que les POST
     expect(res.status).toBe(401);
   });
 });
