@@ -15,7 +15,8 @@
     "@moneytrack/shared": "*",
     "@tanstack/react-query": "^5.108.7",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-router": "^8.5.4"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

@@ -3,12 +3,7 @@
  * suppression des accents, majuscules, espaces multiples réduits.
  */
 export function normalizeLabel(label: string): string {
-  return label
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/\s+/g, ' ')
-    .trim();
+  return label.normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 }
 
 /**

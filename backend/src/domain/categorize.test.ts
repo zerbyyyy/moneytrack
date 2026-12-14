@@ -21,7 +21,9 @@ describe('findCategory', () => {
   });
 
   it('applique une règle « commence par »', () => {
-    const rules = [rule({ categoryId: 'logement', pattern: 'PRLV LOYER', matchType: 'STARTS_WITH' })];
+    const rules = [
+      rule({ categoryId: 'logement', pattern: 'PRLV LOYER', matchType: 'STARTS_WITH' }),
+    ];
     expect(findCategory('PRLV LOYER NOVEMBRE', rules)).toBe('logement');
     expect(findCategory('VIR PRLV LOYER', rules)).toBeNull();
   });

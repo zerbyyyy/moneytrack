@@ -1,41 +1,39 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from './App';
-
-function renderApp() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
-}
+import { jsonResponse, mockApi, renderApp } from './test/utils';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('App', () => {
-  it('affiche le titre principal et un lien d’évitement', () => {
-    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})));
-    renderApp();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Votre budget');
-    expect(screen.getByRole('link', { name: 'Aller au contenu' })).toHaveAttribute('href', '#contenu');
-  });
+  it('propose un lien d’évitement vers le contenu', async () => {
+    mockApi({ 'POST /api/auth/refresh': () => jsonResponse({ error: 'Session expirée' }, 401) });
+    renderApp('/connexion');
 
-  it('indique que l’API est disponible', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'ok' }) }),
+    expect(screen.getByRole('link', { name: 'Aller au contenu' })).toHaveAttribute(
+      'href',
+      '#contenu',
     );
-    renderApp();
-    expect(await screen.findByText(/API disponible/)).toBeInTheDocument();
+    expect(await screen.findByRole('main')).toHaveAttribute('id', 'contenu');
   });
 
-  it('indique que l’API est indisponible', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
-    renderApp();
-    expect(await screen.findByText(/API indisponible/)).toBeInTheDocument();
+  it('indique que la session est en cours de chargement', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((r) => (answer = r))));
+    renderApp('/');
+
+    expect(screen.getByRole('status')).toHaveTextContent('Chargement de votre session');
+
+    // On termine la requête en attente pour ne pas bloquer les tests suivants.
+    answer(jsonResponse({ error: 'Session expirée' }, 401));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Connexion' })).toBeInTheDocument();
+  });
+
+  it('renvoie une adresse inconnue vers l’accueil, donc vers la connexion si non connecté', async () => {
+    mockApi({ 'POST /api/auth/refresh': () => jsonResponse({ error: 'Session expirée' }, 401) });
+    renderApp('/page-inexistante');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Connexion' })).toBeInTheDocument();
   });
 });

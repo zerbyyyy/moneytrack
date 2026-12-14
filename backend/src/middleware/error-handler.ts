@@ -7,7 +7,9 @@ export const notFound: RequestHandler = (_req, _res, next) => {
 };
 
 function isJsonParseError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && 'type' in err && err.type === 'entity.parse.failed';
+  return (
+    typeof err === 'object' && err !== null && 'type' in err && err.type === 'entity.parse.failed'
+  );
 }
 
 /** Dernier middleware : traduit les erreurs en réponses JSON sans divulguer de détails internes. */

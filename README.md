@@ -6,13 +6,13 @@ Projet réalisé dans le cadre du titre RNCP 39583 « Expert en développement l
 
 ## Stack
 
-| Couche | Technologies |
-| --- | --- |
-| Interface | React 19, Vite, TypeScript, TanStack Query |
-| API | Node.js 26 LTS, Express 5, Zod, JWT |
-| Données | PostgreSQL 16, Prisma |
-| Infrastructure | Docker Compose, Nginx |
-| Qualité | ESLint (avec règles d'accessibilité), Vitest, GitHub Actions, CodeQL, Dependabot |
+| Couche         | Technologies                                                                     |
+| -------------- | -------------------------------------------------------------------------------- |
+| Interface      | React 19, Vite, TypeScript, TanStack Query                                       |
+| API            | Node.js 26 LTS, Express 5, Zod, JWT                                              |
+| Données        | PostgreSQL 16, Prisma                                                            |
+| Infrastructure | Docker Compose, Nginx                                                            |
+| Qualité        | ESLint (avec règles d'accessibilité), Vitest, GitHub Actions, CodeQL, Dependabot |
 
 ## Structure du dépôt
 
@@ -62,13 +62,13 @@ La migration générée dans `backend/prisma/migrations/` est à committer avec 
 
 ## Scripts utiles
 
-| Commande | Rôle |
-| --- | --- |
-| `npm run lint` | Analyse statique (TypeScript, hooks React, accessibilité) |
-| `npm run typecheck` | Vérification des types de tous les paquets |
-| `npm test` | Tests unitaires du backend et du frontend |
+| Commande                                   | Rôle                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `npm run lint`                             | Analyse statique (TypeScript, hooks React, accessibilité)          |
+| `npm run typecheck`                        | Vérification des types de tous les paquets                         |
+| `npm test`                                 | Tests unitaires du backend et du frontend                          |
 | `npm run test:coverage -w @moneytrack/api` | Tests du backend avec seuil de couverture de 80 % sur `src/domain` |
-| `npm run build` | Build de production de tous les paquets |
+| `npm run build`                            | Build de production de tous les paquets                            |
 
 ## Flux de travail
 

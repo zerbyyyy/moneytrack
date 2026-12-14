@@ -15,6 +15,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Docker Compose (Nginx, API, PostgreSQL 16) et configuration Nginx avec en-têtes de sécurité.
 - Intégration continue GitHub Actions, analyse CodeQL, Dependabot, modèles de tickets et de pull request.
 - Limitation globale du débit des requêtes sur l'API.
+- Authentification (US-01) côté API : inscription, connexion, renouvellement de session et déconnexion. Mots de passe hachés en Argon2id, jeton d'accès JWT de 15 minutes, jeton de rafraîchissement en cookie `httpOnly`, `Secure`, `SameSite=Strict`, stocké haché et renouvelé à chaque usage (rotation avec détection de réutilisation).
+- Limitation des tentatives de connexion : 5 échecs par compte et 10 par adresse IP sur 15 minutes.
+- Pages de connexion et d'inscription (US-01) conformes aux wireframes, accessibles (libellés, erreurs reliées aux champs, alerte annoncée aux lecteurs d'écran, règle du mot de passe vérifiée pendant la saisie), avec restauration de la session au rechargement.
 
 ### Modifié
 
