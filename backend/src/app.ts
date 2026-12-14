@@ -1,7 +1,9 @@
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { errorHandler, notFound } from './middleware/error-handler.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 
 export function createApp() {
@@ -19,9 +21,12 @@ export function createApp() {
     rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false }),
   );
   app.use(express.json({ limit: '100kb' }));
+  // Lecture des cookies : nécessaire pour le jeton de rafraîchissement (US-01)
+  app.use(cookieParser());
 
   app.use('/api/health', healthRouter);
-  // Prochains modules : auth, accounts, transactions, imports, categories, budgets
+  app.use('/api/auth', createAuthRouter());
+  // Prochains modules : accounts, transactions, imports, categories, budgets
 
   app.use('/api', notFound);
   app.use(errorHandler);

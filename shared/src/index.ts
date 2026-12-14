@@ -16,7 +16,12 @@ export const isoDateSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date invalide (format attendu : AAAA-MM-JJ)');
 
 // Authentification (US-01)
-export const emailSchema = z.string().trim().toLowerCase().email('Adresse e-mail invalide').max(254);
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Adresse e-mail invalide')
+  .max(254);
 
 export const passwordSchema = z
   .string()
