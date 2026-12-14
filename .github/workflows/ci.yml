@@ -56,6 +56,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Image de l'API
-        run: docker build -f apps/api/Dockerfile -t moneytrack-api .
+        run: docker build -f backend/Dockerfile -t moneytrack-api .
       - name: Image web (Nginx)
-        run: docker build -f apps/web/Dockerfile -t moneytrack-web .
+        run: docker build -f frontend/Dockerfile -t moneytrack-web .
