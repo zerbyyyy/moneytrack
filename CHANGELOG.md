@@ -16,6 +16,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Intégration continue GitHub Actions, analyse CodeQL, Dependabot, modèles de tickets et de pull request.
 - Limitation globale du débit des requêtes sur l'API.
 
+### Modifié
+
+- Réorganisation du dépôt en trois dossiers à la racine : `frontend/` (ex-`apps/web`), `backend/` (ex-`apps/api`) et `shared/` (ex-`packages/shared`), pour rendre la séparation front / back plus lisible. Les noms des paquets npm ne changent pas.
+
 ### Sécurité
 
 - Passage à Zod 4.6.7 et à `deepmerge-ts` 8 (sous-dépendance de Prisma) pour corriger 4 vulnérabilités de sévérité élevée signalées par `npm audit`.
+- Mise à jour de `effect` en 3.22.1 (sous-dépendance de Prisma) pour corriger une vulnérabilité de déni de service par expression régulière (ReDoS, GHSA-7589-6fvf-x4pw) signalée par `npm audit`.

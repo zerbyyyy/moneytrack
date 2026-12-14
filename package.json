@@ -4,10 +4,11 @@
   "private": true,
   "description": "Plateforme d'analyse et de gestion budgétaire personnelle",
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+   "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+   ],
   "engines": {
     "node": ">=26"
   },
