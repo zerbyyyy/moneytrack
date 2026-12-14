@@ -24,3 +24,4 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 - Passage à Zod 4.6.7 et à `deepmerge-ts` 8 (sous-dépendance de Prisma) pour corriger 4 vulnérabilités de sévérité élevée signalées par `npm audit`.
 - Forçage de `effect` en 3.22.x via `overrides` (sous-dépendance de Prisma) pour corriger une vulnérabilité de déni de service par expression régulière (ReDoS, GHSA-7589-6fvf-x4pw), en conservant Prisma 6.19.3 : `npm audit fix` proposait de rétrograder Prisma en 6.12.0, ce qui désynchronisait le CLI et le client.
+- Mise à jour de `cross-spawn` en 7.1.2 (sous-dépendance d'`argon2`, via `cross-env`) pour corriger des vulnérabilités critiques d'injection de commandes sous Windows signalées par `npm audit`.
