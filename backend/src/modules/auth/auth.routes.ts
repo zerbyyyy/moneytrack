@@ -3,6 +3,7 @@ import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
+import { requireAuth } from '../../middleware/require-auth.js';
 import { hashPassword, verifyPassword } from './password.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -141,7 +142,7 @@ export function createAuthRouter() {
     });
   });
 
-    /**
+  /**
    * Renouvellement de session (US-01), avec rotation : chaque jeton de rafraîchissement
    * ne sert qu'une fois et est remplacé par un nouveau.
    * Si un jeton déjà utilisé est présenté à nouveau, il a probablement été volé :
@@ -182,6 +183,35 @@ export function createAuthRouter() {
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       user: stored.user,
     });
+  });
+
+  /**
+   * Déconnexion (US-01) : révoque le jeton de rafraîchissement en base et efface le cookie.
+   * Toujours 204, même sans session : se déconnecter deux fois n'est pas une erreur.
+   */
+  router.post('/logout', async (req, res) => {
+    const presented: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
+    if (typeof presented === 'string' && presented !== '') {
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash: hashRefreshToken(presented), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    res.clearCookie(REFRESH_COOKIE_NAME, clearRefreshCookieOptions);
+    res.status(204).end();
+  });
+
+  /** Utilisateur connecté (US-01), identifié par le jeton d'accès. */
+  router.get('/me', requireAuth, async (req, res) => {
+    const userId = req.userId;
+    const user = userId
+      ? await prisma.user.findUnique({ where: { id: userId }, select: publicUserFields })
+      : null;
+    if (!user) {
+      // Jeton encore valide mais compte supprimé entre-temps
+      throw new HttpError(401, 'Authentification requise');
+    }
+    res.json({ user });
   });
 
   return router;

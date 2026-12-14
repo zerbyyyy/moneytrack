@@ -281,3 +281,63 @@ describe('POST /api/auth/refresh', () => {
     expect(db.createRefreshToken).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/auth/logout', () => {
+  it('révoque le jeton de rafraîchissement en base et efface le cookie', async () => {
+    db.updateRefreshTokens.mockResolvedValue({ count: 1 });
+
+    const res = await request(app)
+      .post('/api/auth/logout')
+      .set('Cookie', 'refresh_token=jeton-de-la-session');
+
+    expect(res.status).toBe(204);
+    expect(db.updateRefreshTokens.mock.calls[0]![0].where).toEqual({
+      tokenHash: hashRefreshToken('jeton-de-la-session'),
+      revokedAt: null,
+    });
+    expect(String(res.headers['set-cookie'])).toMatch(/refresh_token=;/);
+  });
+
+  it('répond 204 même sans session, sans toucher à la base', async () => {
+    const res = await request(app).post('/api/auth/logout');
+
+    expect(res.status).toBe(204);
+    expect(db.updateRefreshTokens).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/auth/me', () => {
+  const accessToken = (userId: string) =>
+    jwt.sign({}, SECRET, { algorithm: 'HS256', subject: userId, expiresIn: '15m' });
+
+  it('renvoie l’utilisateur identifié par le jeton d’accès', async () => {
+    const user = { id: 'user-1', email: 'lucas.martin@example.com', firstName: 'Lucas' };
+    db.findUser.mockResolvedValue(user);
+
+    const res = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${accessToken('user-1')}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ user });
+    expect(db.findUser.mock.calls[0]![0].where).toEqual({ id: 'user-1' });
+    expect(db.findUser.mock.calls[0]![0].select).not.toHaveProperty('passwordHash');
+  });
+
+  it('refuse une requête sans jeton d’accès', async () => {
+    const res = await request(app).get('/api/auth/me');
+
+    expect(res.status).toBe(401);
+    expect(db.findUser).not.toHaveBeenCalled();
+  });
+
+  it('refuse un jeton valide dont le compte n’existe plus', async () => {
+    db.findUser.mockResolvedValue(null);
+
+    const res = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${accessToken('compte-supprime')}`);
+
+    expect(res.status).toBe(401);
+  });
+});

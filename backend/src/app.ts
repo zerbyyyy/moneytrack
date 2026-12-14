@@ -1,10 +1,10 @@
-import express from 'express';
 import cookieParser from 'cookie-parser';
+import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { errorHandler, notFound } from './middleware/error-handler.js';
-import { healthRouter } from './modules/health/health.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { healthRouter } from './modules/health/health.routes.js';
 
 export function createApp() {
   const app = express();
@@ -26,7 +26,7 @@ export function createApp() {
 
   app.use('/api/health', healthRouter);
   app.use('/api/auth', createAuthRouter());
-  // Prochains modules : auth, accounts, transactions, imports, categories, budgets
+  // Prochains modules : accounts, transactions, imports, categories, budgets
 
   app.use('/api', notFound);
   app.use(errorHandler);
