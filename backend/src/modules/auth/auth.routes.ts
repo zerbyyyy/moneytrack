@@ -1,5 +1,5 @@
 import { loginSchema, registerSchema } from '@moneytrack/shared';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { HttpError } from '../../lib/http-error.js';
 import { prisma } from '../../lib/prisma.js';
@@ -8,6 +8,7 @@ import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_COOKIE_NAME,
   REFRESH_TOKEN_TTL_MS,
+  clearRefreshCookieOptions,
   generateRefreshToken,
   hashRefreshToken,
   refreshCookieOptions,
@@ -39,6 +40,25 @@ let dummyHash: Promise<string> | undefined;
 function getDummyHash(): Promise<string> {
   dummyHash ??= hashPassword('mot-de-passe-factice-pour-egaliser-le-temps');
   return dummyHash;
+}
+
+/** Crée un jeton de rafraîchissement en base (empreinte seulement) et le place dans le cookie. */
+async function issueRefreshToken(res: Response, userId: string): Promise<void> {
+  const refreshToken = generateRefreshToken();
+  await prisma.refreshToken.create({
+    data: {
+      userId,
+      tokenHash: hashRefreshToken(refreshToken),
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    },
+  });
+  res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions);
+}
+
+/** Session invalide : on efface le cookie et on répond 401. */
+function rejectSession(res: Response): never {
+  res.clearCookie(REFRESH_COOKIE_NAME, clearRefreshCookieOptions);
+  throw new HttpError(401, 'Session expirée, veuillez vous reconnecter');
 }
 
 const tooManyAttempts = {
@@ -107,16 +127,7 @@ export function createAuthRouter() {
       throw new HttpError(401, INVALID_CREDENTIALS);
     }
 
-    const refreshToken = generateRefreshToken();
-    await prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashRefreshToken(refreshToken),
-        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
-      },
-    });
-
-    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions);
+    await issueRefreshToken(res, user.id);
     res.json({
       accessToken: signAccessToken(user.id),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
@@ -127,6 +138,49 @@ export function createAuthRouter() {
         lastName: user.lastName,
         createdAt: user.createdAt,
       },
+    });
+  });
+
+    /**
+   * Renouvellement de session (US-01), avec rotation : chaque jeton de rafraîchissement
+   * ne sert qu'une fois et est remplacé par un nouveau.
+   * Si un jeton déjà utilisé est présenté à nouveau, il a probablement été volé :
+   * toutes les sessions de l'utilisateur sont révoquées.
+   */
+  router.post('/refresh', async (req, res) => {
+    const presented: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
+    if (typeof presented !== 'string' || presented === '') {
+      rejectSession(res);
+    }
+
+    const stored = await prisma.refreshToken.findUnique({
+      where: { tokenHash: hashRefreshToken(presented) },
+      include: { user: { select: publicUserFields } },
+    });
+    if (!stored || stored.expiresAt.getTime() <= Date.now()) {
+      rejectSession(res);
+    }
+
+    // Révocation conditionnelle : si deux requêtes utilisent le même jeton en même temps,
+    // une seule peut réussir (count === 1).
+    const { count } = await prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (count === 0) {
+      // Réutilisation d'un jeton déjà consommé : vol probable, on coupe toutes les sessions.
+      await prisma.refreshToken.updateMany({
+        where: { userId: stored.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      rejectSession(res);
+    }
+
+    await issueRefreshToken(res, stored.userId);
+    res.json({
+      accessToken: signAccessToken(stored.userId),
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      user: stored.user,
     });
   });
 

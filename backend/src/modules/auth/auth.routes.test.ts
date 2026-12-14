@@ -2,17 +2,24 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from './password.js';
+import { hashRefreshToken } from './tokens.js';
 
 // Le client Prisma est remplacé par un double : ces tests ne nécessitent pas de base de données.
 const db = vi.hoisted(() => ({
   createUser: vi.fn(),
   findUser: vi.fn(),
   createRefreshToken: vi.fn(),
+  findRefreshToken: vi.fn(),
+  updateRefreshTokens: vi.fn(),
 }));
 vi.mock('../../lib/prisma.js', () => ({
   prisma: {
     user: { create: db.createUser, findUnique: db.findUser },
-    refreshToken: { create: db.createRefreshToken },
+    refreshToken: {
+      create: db.createRefreshToken,
+      findUnique: db.findRefreshToken,
+      updateMany: db.updateRefreshTokens,
+    },
   },
 }));
 
@@ -179,5 +186,98 @@ describe('POST /api/auth/login', () => {
     for (let i = 0; i < 6; i++) {
       expect((await login('lucas.martin@example.com', PASSWORD)).status).toBe(200);
     }
+  });
+});
+
+describe('POST /api/auth/refresh', () => {
+  const TOKEN = 'jeton-de-rafraichissement-presente-par-le-navigateur';
+  const user = { id: 'user-1', email: 'lucas.martin@example.com', firstName: 'Lucas' };
+
+  const storedToken = (overrides: Record<string, unknown> = {}) => ({
+    id: 'token-1',
+    userId: 'user-1',
+    tokenHash: hashRefreshToken(TOKEN),
+    expiresAt: new Date(Date.now() + 60_000),
+    revokedAt: null,
+    user,
+    ...overrides,
+  });
+
+  const refresh = (cookie?: string) => {
+    const req = request(app).post('/api/auth/refresh');
+    return cookie ? req.set('Cookie', cookie) : req;
+  };
+
+  const setCookieHeader = (res: { headers: Record<string, unknown> }) =>
+    ([] as string[]).concat((res.headers['set-cookie'] as string[] | undefined) ?? []).join(';');
+
+  beforeEach(() => {
+    db.findRefreshToken.mockResolvedValue(storedToken());
+    db.updateRefreshTokens.mockResolvedValue({ count: 1 });
+    db.createRefreshToken.mockResolvedValue({});
+  });
+
+  it('renvoie un nouveau jeton d’accès et remplace le jeton de rafraîchissement (rotation)', async () => {
+    const res = await refresh(`refresh_token=${TOKEN}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.user).toEqual(user);
+    const payload = jwt.verify(res.body.accessToken, SECRET, { algorithms: ['HS256'] });
+    expect(payload).toMatchObject({ sub: 'user-1' });
+
+    // L'ancien jeton est révoqué…
+    expect(db.findRefreshToken.mock.calls[0]![0].where).toEqual({
+      tokenHash: hashRefreshToken(TOKEN),
+    });
+    expect(db.updateRefreshTokens.mock.calls[0]![0].where).toEqual({
+      id: 'token-1',
+      revokedAt: null,
+    });
+    // … et un nouveau, différent, est émis dans le cookie.
+    expect(db.createRefreshToken).toHaveBeenCalledTimes(1);
+    const newToken = /refresh_token=([^;]+)/.exec(setCookieHeader(res))![1];
+    expect(newToken).toBeTruthy();
+    expect(newToken).not.toBe(TOKEN);
+  });
+
+  it('refuse une requête sans cookie', async () => {
+    const res = await refresh();
+
+    expect(res.status).toBe(401);
+    expect(db.findRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('refuse un jeton inconnu et efface le cookie', async () => {
+    db.findRefreshToken.mockResolvedValue(null);
+
+    const res = await refresh('refresh_token=jeton-inconnu');
+
+    expect(res.status).toBe(401);
+    expect(setCookieHeader(res)).toMatch(/refresh_token=;/);
+    expect(db.createRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('refuse un jeton expiré', async () => {
+    db.findRefreshToken.mockResolvedValue(storedToken({ expiresAt: new Date(Date.now() - 1000) }));
+
+    const res = await refresh(`refresh_token=${TOKEN}`);
+
+    expect(res.status).toBe(401);
+    expect(db.createRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('révoque toutes les sessions si un jeton déjà utilisé est présenté à nouveau (vol probable)', async () => {
+    db.findRefreshToken.mockResolvedValue(storedToken({ revokedAt: new Date() }));
+    db.updateRefreshTokens.mockResolvedValueOnce({ count: 0 });
+
+    const res = await refresh(`refresh_token=${TOKEN}`);
+
+    expect(res.status).toBe(401);
+    expect(db.updateRefreshTokens).toHaveBeenCalledTimes(2);
+    expect(db.updateRefreshTokens.mock.calls[1]![0].where).toEqual({
+      userId: 'user-1',
+      revokedAt: null,
+    });
+    expect(db.createRefreshToken).not.toHaveBeenCalled();
   });
 });

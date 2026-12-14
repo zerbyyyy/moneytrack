@@ -26,6 +26,14 @@ export const refreshCookieOptions: CookieOptions = {
   maxAge: REFRESH_TOKEN_TTL_MS,
 };
 
+/** Options pour effacer le cookie : mêmes attributs, sans durée de vie. */
+export const clearRefreshCookieOptions: CookieOptions = {
+  httpOnly: refreshCookieOptions.httpOnly,
+  secure: refreshCookieOptions.secure,
+  sameSite: refreshCookieOptions.sameSite,
+  path: refreshCookieOptions.path,
+};
+
 /** Jeton d'accès JWT signé en HS256, porteur de l'identifiant de l'utilisateur (sub). */
 export function signAccessToken(userId: string): string {
   return jwt.sign({}, getEnv().JWT_ACCESS_SECRET, {
